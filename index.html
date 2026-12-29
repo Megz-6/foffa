@@ -1,0 +1,447 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>إلى FOFA ❤️</title>
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700&display=swap" rel="stylesheet" />
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+
+    body {
+      background: #090208;
+      min-height: 100vh;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      overflow: hidden;
+      font-family: "Cairo", sans-serif;
+      color: #fff;
+    }
+
+    canvas {
+      display: block;
+      width: 100vw;
+      height: 100vh;
+      cursor: default;
+    }
+
+    #audioToggle {
+      position: fixed;
+      top: 18px;
+      left: 18px;
+      z-index: 10;
+      background: rgba(255, 42, 109, 0.25);
+      color: #ffd6e0;
+      border: 1px solid rgba(255, 143, 171, 0.7);
+      border-radius: 999px;
+      padding: 9px 18px;
+      font-family: "Cairo", sans-serif;
+      font-size: 14px;
+      font-weight: 700;
+      cursor: pointer;
+      backdrop-filter: blur(6px);
+      transition: transform 0.2s, background 0.2s;
+    }
+
+    #audioToggle:hover {
+      transform: scale(1.04);
+      background: rgba(255, 42, 109, 0.45);
+    }
+  </style>
+</head>
+<body>
+  <button id="audioToggle" type="button">🔇 Click here to play music</button>
+  <canvas id="loveCanvas"></canvas>
+
+  <script>
+    const canvas = document.getElementById("loveCanvas");
+    const ctx = canvas.getContext("2d");
+    const audioToggle = document.getElementById("audioToggle");
+
+    let width = 900;
+    let height = 650;
+    let cx = width / 2;
+    let cy = height / 2 - 45;
+
+    function resize() {
+      const dpr = window.devicePixelRatio || 1;
+      width = window.innerWidth;
+      height = window.innerHeight;
+      canvas.width = Math.floor(width * dpr);
+      canvas.height = Math.floor(height * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      cx = width / 2;
+      cy = height / 2 - Math.min(55, height * 0.08);
+    }
+
+    resize();
+    window.addEventListener("resize", resize);
+
+    // 0) مقطوعة بيانو رومانسية هادية (Web Audio API)
+    const RomanticMusic = (() => {
+      let audioCtx = null;
+      let masterGain = null;
+      let isPlaying = false;
+      let isMuted = false;
+      let timerId = null;
+      let step = 0;
+
+      const chords = [
+        [261.63, 329.63, 392.00, 493.88], // Cmaj7
+        [220.00, 261.63, 329.63, 392.00], // Am7
+        [174.61, 220.00, 261.63, 349.23], // Fmaj7
+        [196.00, 246.94, 293.66, 392.00]  // G6
+      ];
+
+      const melodyPattern = [
+        [4, 2.2], [3, 1.3], [2, 1.3], [3, 2.0],
+        [4, 2.2], [3, 1.2], [1, 1.3], [2, 2.0],
+        [4, 2.2], [3, 1.3], [2, 1.3], [1, 2.0],
+        [3, 2.2], [2, 1.2], [1, 1.3], [0, 2.2]
+      ];
+
+      async function ensureContext() {
+        if (!audioCtx) {
+          const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+          if (!AudioContextClass) {
+            audioToggle.textContent = "⚠️ Audio not supported";
+            return false;
+          }
+          audioCtx = new AudioContextClass();
+          masterGain = audioCtx.createGain();
+          masterGain.gain.setValueAtTime(0.001, audioCtx.currentTime);
+          masterGain.connect(audioCtx.destination);
+        }
+        if (audioCtx.state === "suspended") {
+          await audioCtx.resume();
+        }
+        return audioCtx.state === "running";
+      }
+
+      function playTone(freq, duration, volume, type = "sine", delay = 0) {
+        if (!audioCtx || isMuted || audioCtx.state !== "running") return;
+        const now = audioCtx.currentTime + delay;
+
+        const osc = audioCtx.createOscillator();
+        const overtone = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        const overtoneGain = audioCtx.createGain();
+
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, now);
+
+        overtone.type = "triangle";
+        overtone.frequency.setValueAtTime(freq * 2, now);
+        overtoneGain.gain.setValueAtTime(0.14, now);
+
+        gain.gain.setValueAtTime(0.0001, now);
+        gain.gain.linearRampToValueAtTime(volume, now + 0.04);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+
+        osc.connect(gain);
+        overtone.connect(overtoneGain);
+        overtoneGain.connect(gain);
+        gain.connect(masterGain);
+
+        osc.start(now);
+        overtone.start(now);
+        osc.stop(now + duration + 0.08);
+        overtone.stop(now + duration + 0.08);
+      }
+
+      function scheduleBar() {
+        if (!isPlaying) return;
+        const chordIdx = Math.floor(step / 4) % chords.length;
+        const chord = chords[chordIdx];
+
+        playTone(chord[0] * 0.5, 2.8, 0.18, "sine", 0);
+        playTone(chord[1], 1.7, 0.08, "sine", 0.15);
+        playTone(chord[2], 1.7, 0.08, "sine", 0.55);
+
+        const noteInfo = melodyPattern[step % melodyPattern.length];
+        const noteFreq = chord[noteInfo[0] % chord.length] * (step % 8 >= 4 ? 1.5 : 1);
+        playTone(noteFreq, noteInfo[1], 0.12, "sine", 0.25);
+
+        step++;
+        timerId = setTimeout(scheduleBar, 920);
+      }
+
+      function updateButtonLabel() {
+        audioToggle.textContent = isPlaying && !isMuted ? "🎵 Music is playing" : "🔇 Click here to play music";
+      }
+
+      async function start() {
+        const ok = await ensureContext();
+        if (!ok) {
+          audioToggle.textContent = "🔇 Click again to play music";
+          return;
+        }
+        isMuted = false;
+        masterGain.gain.cancelScheduledValues(audioCtx.currentTime);
+        masterGain.gain.setTargetAtTime(0.85, audioCtx.currentTime, 0.15);
+
+        playTone(523.25, 1.4, 0.16, "sine", 0);
+        playTone(659.25, 1.6, 0.12, "sine", 0.16);
+
+        if (!isPlaying) {
+          isPlaying = true;
+          clearTimeout(timerId);
+          scheduleBar();
+        }
+        updateButtonLabel();
+      }
+
+      async function toggle() {
+        if (!isPlaying) {
+          await start();
+          return;
+        }
+        const ok = await ensureContext();
+        if (!ok) return;
+        isMuted = !isMuted;
+        masterGain.gain.setTargetAtTime(isMuted ? 0.0001 : 0.85, audioCtx.currentTime, 0.15);
+        if (!isMuted) {
+          playTone(523.25, 1.1, 0.14, "sine", 0);
+        }
+        updateButtonLabel();
+      }
+
+      return { start, toggle };
+    })();
+
+    audioToggle.addEventListener("click", () => {
+      RomanticMusic.toggle();
+    });
+
+    // 1) نجوم الخلفية
+    const stars = Array.from({ length: 95 }, () => ({
+      x: Math.random() * width,
+      y: Math.random() * height,
+      r: Math.random() < 0.7 ? 1 : 2,
+      phase: Math.random() * Math.PI * 2,
+      speed: 0.03 + Math.random() * 0.06
+    }));
+
+    // 2) نقاط القلب البارامتري
+    function buildHeartPoints(samples = 180) {
+      const pts = [];
+      for (let i = 0; i <= samples; i++) {
+        const t = (Math.PI * 2 * i) / samples;
+        const x = 16 * Math.pow(Math.sin(t), 3);
+        const y = -(
+          13 * Math.cos(t) -
+          5 * Math.cos(2 * t) -
+          2 * Math.cos(3 * t) -
+          Math.cos(4 * t)
+        );
+        pts.push({ x, y });
+      }
+      return pts;
+    }
+
+    const heartPoints = buildHeartPoints(180);
+    let drawIndex = 0;
+    let heartDrawn = false;
+    let pulseTimer = 0;
+    let tick = 0;
+
+    function heartColor(ratio) {
+      const r = 255;
+      const g = Math.min(255, Math.floor(42 + 150 * (0.5 + 0.5 * Math.sin(ratio * Math.PI))));
+      const b = Math.min(255, Math.floor(109 + 90 * (0.5 + 0.5 * Math.cos(ratio * Math.PI))));
+      return `rgb(${r}, ${g}, ${b})`;
+    }
+
+    // 3) موجات النبض
+    const waves = [];
+    function spawnWave(scale = 12.5) {
+      waves.push({ radius: scale, alpha: 1.0 });
+    }
+
+    // 4) القلوب الطائرة
+    const floatingHearts = [];
+    const heartColors = ["#ff2a6d", "#ff758f", "#ffccd5", "#e63946"];
+
+    function spawnFloatingHeart(burst = false) {
+      floatingHearts.push({
+        x: cx + (Math.random() * (burst ? 520 : 760) - (burst ? 260 : 380)),
+        y: burst ? cy + (Math.random() * 120 - 40) : height + 25,
+        vx: (Math.random() - 0.5) * 2.8,
+        vy: burst ? 2.2 + Math.random() * 2.6 : 1.2 + Math.random() * 1.4,
+        size: 14 + Math.floor(Math.random() * 12),
+        color: heartColors[Math.floor(Math.random() * heartColors.length)],
+        sway: Math.random() * Math.PI * 2
+      });
+    }
+
+    // 5) النصوص والزرار التفاعلي
+    const subtitleFull = "كل يوم معاكي بيكون أحلى من اللي قبله.. يا FOFA";
+    let subtitleIndex = 0;
+    let secretText = "";
+
+    function getButtonRect() {
+      const btnW = 240;
+      const btnH = 42;
+      const y = height - 88;
+      return { x: cx - btnW / 2, y, w: btnW, h: btnH };
+    }
+
+    async function triggerSurprise() {
+      await RomanticMusic.start();
+      secretText = "ربنا يخليكي ليا يا FOFA وميحرمنيش من ضحكتك أبداً ❤️";
+      for (let i = 0; i < 4; i++) spawnWave(12.5);
+      for (let i = 0; i < 28; i++) spawnFloatingHeart(true);
+    }
+
+    canvas.addEventListener("mousemove", (e) => {
+      const rect = canvas.getBoundingClientRect();
+      const mx = e.clientX - rect.left;
+      const my = e.clientY - rect.top;
+      const btn = getButtonRect();
+      const over = mx >= btn.x && mx <= btn.x + btn.w && my >= btn.y && my <= btn.y + btn.h;
+      canvas.style.cursor = over ? "pointer" : "default";
+    });
+
+    canvas.addEventListener("click", (e) => {
+      const rect = canvas.getBoundingClientRect();
+      const mx = e.clientX - rect.left;
+      const my = e.clientY - rect.top;
+      const btn = getButtonRect();
+      const over = mx >= btn.x && mx <= btn.x + btn.w && my >= btn.y && my <= btn.y + btn.h;
+      if (over) {
+        triggerSurprise();
+      }
+    });
+
+    function drawRoundedRect(x, y, w, h, r) {
+      ctx.beginPath();
+      ctx.moveTo(x + r, y);
+      ctx.arcTo(x + w, y, x + w, y + h, r);
+      ctx.arcTo(x + w, y + h, x, y + h, r);
+      ctx.arcTo(x, y + h, x, y, r);
+      ctx.arcTo(x, y, x + w, y, r);
+      ctx.closePath();
+    }
+
+    function animate() {
+      tick++;
+      ctx.clearRect(0, 0, width, height);
+
+      for (const s of stars) {
+        s.phase += s.speed;
+        const b = 0.5 + 0.5 * Math.sin(s.phase);
+        ctx.fillStyle = b > 0.82 ? "#ffd6e0" : b > 0.45 ? "#9d4edd" : "#3a1c2e";
+        ctx.beginPath();
+        ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      const baseScale = Math.min(width, height) * 0.0195;
+      let scale = baseScale;
+
+      if (!heartDrawn) {
+        drawIndex = Math.min(drawIndex + 3, heartPoints.length - 1);
+        if (drawIndex >= heartPoints.length - 1) {
+          heartDrawn = true;
+          spawnWave(scale);
+        }
+      } else {
+        pulseTimer += 0.14;
+        const pulse = 1.0 + 0.08 * Math.sin(pulseTimer) + 0.04 * Math.sin(pulseTimer * 2);
+        scale = baseScale * pulse;
+        if (tick % 42 === 0) spawnWave(scale);
+      }
+
+      for (let i = waves.length - 1; i >= 0; i--) {
+        const w = waves[i];
+        w.radius += 6.5;
+        w.alpha -= 0.025;
+        if (w.alpha <= 0.04) {
+          waves.splice(i, 1);
+          continue;
+        }
+        ctx.save();
+        ctx.globalAlpha = w.alpha;
+        ctx.strokeStyle = w.alpha > 0.5 ? "#ff4d79" : "#800f2f";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.ellipse(cx, cy, w.radius * 1.15, w.radius * 1.05, 0, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      ctx.save();
+      ctx.lineWidth = 4.5;
+      ctx.lineCap = "round";
+      ctx.shadowColor = "#ff2a6d";
+      ctx.shadowBlur = 18;
+      const limit = heartDrawn ? heartPoints.length - 1 : drawIndex;
+      for (let i = 0; i < limit; i++) {
+        const p1 = heartPoints[i];
+        const p2 = heartPoints[i + 1];
+        ctx.strokeStyle = heartColor(i / heartPoints.length + tick * 0.015);
+        ctx.beginPath();
+        ctx.moveTo(cx + p1.x * scale, cy + p1.y * scale);
+        ctx.lineTo(cx + p2.x * scale, cy + p2.y * scale);
+        ctx.stroke();
+      }
+      ctx.restore();
+
+      if (tick % 14 === 0) spawnFloatingHeart(false);
+      for (let i = floatingHearts.length - 1; i >= 0; i--) {
+        const h = floatingHearts[i];
+        h.sway += 0.08;
+        h.x += h.vx * 0.25 + Math.sin(h.sway) * 0.7;
+        h.y -= h.vy;
+        if (h.y < -35) {
+          floatingHearts.splice(i, 1);
+          continue;
+        }
+        ctx.fillStyle = h.color;
+        ctx.font = `${h.size}px "Cairo", sans-serif`;
+        ctx.textAlign = "center";
+        ctx.fillText("♥", h.x, h.y);
+      }
+
+      ctx.textAlign = "center";
+      ctx.fillStyle = "#ff7aa2";
+      ctx.font = '700 34px "Cairo", sans-serif';
+      ctx.fillText("FOFA ❤️", cx, height - 165);
+
+      if (tick % 3 === 0 && subtitleIndex < subtitleFull.length) {
+        subtitleIndex++;
+      }
+      ctx.fillStyle = "#ffe5ec";
+      ctx.font = '400 20px "Cairo", sans-serif';
+      ctx.fillText(subtitleFull.slice(0, subtitleIndex), cx, height - 118);
+
+      const btn = getButtonRect();
+      drawRoundedRect(btn.x, btn.y, btn.w, btn.h, 20);
+      ctx.fillStyle = "#ff2a6d";
+      ctx.fill();
+      ctx.strokeStyle = "#ff8fab";
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+
+      ctx.fillStyle = "#ffffff";
+      ctx.font = '700 16px "Cairo", sans-serif';
+      ctx.fillText(" FOFA ✨", cx, btn.y + 27);
+
+      if (secretText) {
+        ctx.fillStyle = "#ffb3c6";
+        ctx.font = '600 18px "Cairo", sans-serif';
+        ctx.fillText(secretText, cx, height - 22);
+      }
+
+      requestAnimationFrame(animate);
+    }
+
+    animate();
+  </script>
+</body>
+</html>
